@@ -1,0 +1,115 @@
+# Managed by Ansible (Cloud-1). nginx is the only container reachable from
+# the internet: it terminates TLS and sends each request to the right service.
+{% set stack_trusted_cert = stack_le_cert.stat.exists %}
+{% if stack_trusted_cert %}
+{%   set stack_cert_dir = '/etc/letsencrypt/live/' ~ domain_name %}
+{% else %}
+{%   set stack_cert_dir = '/etc/nginx/certs/selfsigned/' ~ domain_name %}
+{% endif %}
+
+# Docker's embedded DNS. Upstreams are resolved per request, so nginx starts
+# even if WordPress or phpMyAdmin are not up yet (e.g. right after a reboot).
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+server_tokens off;
+client_max_body_size 64M;
+
+# TLS: {{ "Let's Encrypt" if stack_trusted_cert else 'self-signed' }} certificate
+ssl_certificate     {{ stack_cert_dir }}/fullchain.pem;
+ssl_certificate_key {{ stack_cert_dir }}/privkey.pem;
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_prefer_server_ciphers off;
+ssl_session_cache shared:SSL:10m;
+ssl_session_timeout 1d;
+ssl_session_tickets off;
+
+# HTTP: answer Let's Encrypt challenges, send everything else to HTTPS
+server {
+    listen 80 default_server;
+    server_name _;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://{{ domain_name }}$request_uri;
+    }
+}
+
+# HTTPS with an unknown host name (raw IP, alias, old name...):
+# redirect to the canonical site
+server {
+    listen 443 ssl default_server;
+    server_name _;
+    return 301 https://{{ domain_name }}$request_uri;
+}
+
+# The site
+server {
+    listen 443 ssl http2;
+    server_name {{ domain_name }};
+
+    root /var/www/html;
+    index index.php;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+{% if stack_trusted_cert %}
+    add_header Strict-Transport-Security "max-age=31536000" always;
+{% endif %}
+
+    # /phpmyadmin/ -> phpMyAdmin container
+    location = /phpmyadmin {
+        return 301 /phpmyadmin/;
+    }
+    location ^~ /phpmyadmin/ {
+        set $phpmyadmin_upstream phpmyadmin:80;
+        rewrite ^/phpmyadmin/(.*)$ /$1 break;
+        proxy_pass http://$phpmyadmin_upstream;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_read_timeout 300;
+    }
+
+    # Hardening
+    location = /xmlrpc.php {
+        deny all;
+    }
+    location ~ /\.(?!well-known) {
+        deny all;
+    }
+    location ~* ^/(wp-config\.php|readme\.html|license\.txt) {
+        deny all;
+    }
+    location ~* ^/wp-content/uploads/.*\.php$ {
+        deny all;
+    }
+
+    # Everything else -> WordPress
+    location / {
+        try_files $uri $uri/ /index.php?$args;
+    }
+
+    location ~* \.(?:css|js|mjs|png|jpe?g|gif|ico|svg|webp|avif|woff2?|ttf)$ {
+        try_files $uri =404;
+        expires 7d;
+        access_log off;
+    }
+
+    location ~ \.php$ {
+        try_files $uri =404;
+        set $wordpress_upstream wordpress:9000;
+        fastcgi_pass $wordpress_upstream;
+        fastcgi_index index.php;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_read_timeout 300;
+    }
+}

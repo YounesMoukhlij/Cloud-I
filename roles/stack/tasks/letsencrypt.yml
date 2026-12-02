@@ -1,0 +1,48 @@
+---
+# nginx is already serving /.well-known/acme-challenge/ on port 80 at this
+# point, so certbot uses the webroot method. If the request fails (DNS not
+# pointing to the server yet, rate limit...), the site keeps the self-signed
+# certificate and the next run tries again.
+- name: Request the certificate
+  ansible.builtin.command:
+    argv: "{{ stack_certbot_argv }}"
+    chdir: "{{ project_dir }}"
+    creates: "{{ data_dir }}/letsencrypt/live/{{ domain_name }}/fullchain.pem"
+  register: stack_certbot
+  failed_when: false
+
+- name: Warn when Let's Encrypt refused the request
+  ansible.builtin.debug:
+    msg:
+      - "Let's Encrypt did not deliver a certificate for {{ domain_name }}: the site stays on the self-signed one."
+      - "{{ (stack_certbot.stderr | default('')).splitlines()[-5:] }}"
+  when: stack_certbot.rc | default(0) != 0
+
+- name: Switch nginx to the Let's Encrypt certificate
+  ansible.builtin.import_tasks: nginx_config.yml
+
+- name: Install the certificate renewal script
+  ansible.builtin.copy:
+    dest: /usr/local/sbin/cloud1-cert-renew
+    content: |
+      #!/bin/sh
+      # Managed by Ansible (Cloud-1): renews the Let's Encrypt certificate
+      # (only when it is close to expiry) and reloads nginx.
+      set -e
+      cd {{ project_dir }}
+      docker compose --profile tools run --rm --no-TTY certbot \
+          renew --webroot --webroot-path /var/www/certbot --quiet
+      docker compose exec --no-TTY nginx nginx -s reload
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Renew the certificate automatically
+  ansible.builtin.copy:
+    dest: /etc/cron.d/cloud1-letsencrypt
+    content: |
+      # Managed by Ansible (Cloud-1)
+      17 3 * * * root /usr/local/sbin/cloud1-cert-renew >/dev/null 2>&1
+    owner: root
+    group: root
+    mode: "0644"

@@ -1,0 +1,19 @@
+---
+# nginx is restarted whenever its configuration changes (including the switch
+# to the Let's Encrypt certificate, which happens after the stack started).
+- name: Restart nginx
+  community.docker.docker_compose_v2:
+    project_src: "{{ project_dir }}"
+    services:
+      - nginx
+    state: restarted
+
+# When compose just created or recreated phpMyAdmin it already uses the new
+# settings file, so the restart is only needed on an otherwise unchanged stack.
+- name: Restart phpmyadmin
+  community.docker.docker_compose_v2:
+    project_src: "{{ project_dir }}"
+    services:
+      - phpmyadmin
+    state: restarted
+  when: stack_compose is not changed

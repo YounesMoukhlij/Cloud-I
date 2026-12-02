@@ -1,0 +1,49 @@
+---
+# -----------------------------------------------------------------------------
+# Cloud-1 settings. Nothing secret goes here.
+# Secrets live in vault.yml, which is encrypted with ansible-vault and never
+# committed (run `make secrets` to create it).
+# Any value can be overridden per host in the inventory or in host_vars/.
+# -----------------------------------------------------------------------------
+
+# Where the stack is installed on the remote server
+project_dir: /opt/cloud1
+data_dir: "{{ project_dir }}/data"
+
+# Public name of the site. Defaults to the server address (self-signed TLS).
+domain_name: "{{ ansible_host | default(inventory_hostname) }}"
+# Other names that should land on the site (they are redirected to domain_name)
+domain_aliases: []
+domain_is_ip: "{{ (domain_name is match('^[0-9.]+$')) or (':' in domain_name) }}"
+
+# Let's Encrypt: needs a real DNS name that points to the server.
+# If the request fails, the site keeps working with the self-signed certificate.
+letsencrypt_enabled: false
+letsencrypt_email: ""
+letsencrypt_staging: false
+
+# DuckDNS (free dynamic DNS): keeps <name>.duckdns.org pointed at the server.
+# Needs domain_name: <name>.duckdns.org and vault_duckdns_token in vault.yml.
+duckdns_enabled: false
+
+# WordPress (same site as the Inception project)
+wp_title: YounesMoukhlij
+wp_admin_user: youmoukh
+wp_admin_email: youmoukh@example.com
+wp_user: younes
+wp_user_email: younes@example.com
+wp_user_role: contributor
+
+# MariaDB
+mariadb_database: wordpress_db
+mariadb_user: younesm
+
+# phpMyAdmin: allow the MariaDB root account to log in through the web UI
+phpmyadmin_allow_root: false
+
+# Secrets: the values come from the encrypted vault.yml
+mariadb_root_password: "{{ vault_mariadb_root_password }}"
+mariadb_password: "{{ vault_mariadb_password }}"
+wp_admin_password: "{{ vault_wp_admin_password }}"
+wp_user_password: "{{ vault_wp_user_password }}"
+duckdns_token: "{{ vault_duckdns_token | default('') }}"

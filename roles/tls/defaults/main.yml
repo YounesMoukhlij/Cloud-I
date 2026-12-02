@@ -1,0 +1,4 @@
+---
+tls_selfsigned_dir: "{{ data_dir }}/certs/selfsigned/{{ domain_name }}"
+tls_key_size: 2048
+tls_days: 825

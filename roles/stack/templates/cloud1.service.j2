@@ -1,0 +1,18 @@
+# Managed by Ansible (Cloud-1).
+# Brings the stack up at boot. The containers also have restart: unless-stopped,
+# so this unit is a second safeguard and makes the stack visible to systemctl.
+[Unit]
+Description=Cloud-1 WordPress stack (docker compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory={{ project_dir }}
+ExecStart=/usr/bin/docker compose up --detach --remove-orphans
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,22 @@
+# OS / editors
+.DS_Store
+*.swp
+.vscode/
+.idea/
+
+# Python virtualenvs
+.venv/
+venv/
+
+# Ansible
+*.retry
+
+# Secrets and machine specific data: NEVER commit them
+.vault_pass
+inventory/hosts.ini
+inventory/group_vars/all/vault.yml
+inventory/host_vars/
+
+# Original Inception project: its own git repository with clear-text secrets.
+# Its images are ported (and fixed) in roles/stack/files/requirements/.
+Inception_42/

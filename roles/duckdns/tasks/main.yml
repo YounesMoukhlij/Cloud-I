@@ -1,0 +1,38 @@
+---
+# Optional: points <name>.duckdns.org at the server, now and after every reboot
+# (cloud providers often give a new public IP when an instance restarts).
+- name: Check the DuckDNS settings
+  ansible.builtin.assert:
+    that:
+      - domain_name is match('^[a-z0-9-]+[.]duckdns[.]org$')
+      - duckdns_token | length > 0
+    fail_msg: >-
+      duckdns_enabled needs domain_name=<name>.duckdns.org and
+      vault_duckdns_token in vault.yml.
+    quiet: true
+
+- name: Install the DuckDNS update script
+  ansible.builtin.template:
+    src: duckdns-update.sh.j2
+    dest: /usr/local/sbin/cloud1-duckdns-update
+    owner: root
+    group: root
+    mode: "0700"
+  no_log: true
+
+- name: Point the DuckDNS name at this server
+  ansible.builtin.command: /usr/local/sbin/cloud1-duckdns-update
+  register: duckdns_update
+  changed_when: false
+  failed_when: duckdns_update.rc != 0 or 'OK' not in duckdns_update.stdout
+
+- name: Keep the DuckDNS record up to date
+  ansible.builtin.copy:
+    dest: /etc/cron.d/cloud1-duckdns
+    content: |
+      # Managed by Ansible (Cloud-1)
+      @reboot root sleep 30 && /usr/local/sbin/cloud1-duckdns-update >/dev/null 2>&1
+      */5 * * * * root /usr/local/sbin/cloud1-duckdns-update >/dev/null 2>&1
+    owner: root
+    group: root
+    mode: "0644"

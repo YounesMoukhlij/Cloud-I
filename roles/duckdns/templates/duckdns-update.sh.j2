@@ -1,0 +1,8 @@
+#!/bin/sh
+# Managed by Ansible (Cloud-1). Updates the DuckDNS record with the public IP
+# of this server. The token is passed through stdin so it never shows up in
+# the process list.
+printf 'url = "https://www.duckdns.org/update?domains=%s&token=%s&ip="\n' \
+    '{{ domain_name | regex_replace('[.]duckdns[.]org$', '') }}' '{{ duckdns_token }}' \
+    | curl -fsS --max-time 20 -K -
+echo

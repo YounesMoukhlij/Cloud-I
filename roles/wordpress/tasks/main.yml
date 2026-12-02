@@ -1,0 +1,20 @@
+---
+# Installs WordPress (site, admin account, author account) with the one-shot
+# wp-cli container. The script is idempotent and tells whether it changed anything.
+- name: Install and configure WordPress
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - --profile
+      - tools
+      - run
+      - --rm
+      - --no-TTY
+      - wp-setup
+    chdir: "{{ project_dir }}"
+  register: wordpress_setup
+  changed_when: "'WP_SETUP_CHANGED' in wordpress_setup.stdout"
+  retries: 3
+  delay: 10
+  until: wordpress_setup.rc == 0

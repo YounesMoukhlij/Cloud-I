@@ -1,0 +1,24 @@
+---
+# nginx, wordpress, mariadb and redis are built on the server from
+# files/requirements (the images ported from Inception). These two services
+# use official images.
+stack_images:
+  phpmyadmin: phpmyadmin:5.2-apache
+  certbot: certbot/certbot:latest
+
+# Rebuild the images even if their sources did not change
+stack_force_build: false
+
+stack_letsencrypt_possible: >-
+  {{ (letsencrypt_enabled | bool)
+     and (letsencrypt_email | length > 0)
+     and not (domain_is_ip | bool) }}
+
+stack_certbot_argv: >-
+  {{ ['docker', 'compose', '--profile', 'tools', 'run', '--rm', '--no-TTY',
+      'certbot', 'certonly', '--webroot', '--webroot-path', '/var/www/certbot',
+      '--cert-name', domain_name,
+      '--email', letsencrypt_email,
+      '--agree-tos', '--no-eff-email', '--non-interactive', '--keep-until-expiring']
+     + ([domain_name] + domain_aliases) | map('regex_replace', '^', '--domain=') | list
+     + (['--staging'] if letsencrypt_staging | bool else []) }}

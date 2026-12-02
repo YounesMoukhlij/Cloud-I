@@ -1,0 +1,30 @@
+# Cloud-1 MariaDB server settings (ported from Inception's t.conf).
+# The options removed in recent MariaDB versions (table_cache,
+# thread_concurrency) are gone, and the server no longer runs as root.
+[server]
+
+[mysqld]
+user                    = mysql
+pid-file                = /run/mysqld/mysqld.pid
+socket                  = /run/mysqld/mysqld.sock
+port                    = 3306
+basedir                 = /usr
+datadir                 = /var/lib/mysql
+tmpdir                  = /tmp
+lc-messages-dir         = /usr/share/mysql
+
+# Listen on the Docker network only: the port is never published on the host
+# and the "backend" network has no route to the outside world.
+bind-address            = 0.0.0.0
+skip-name-resolve
+
+character-set-server    = utf8mb4
+collation-server        = utf8mb4_unicode_ci
+
+key_buffer_size         = 16M
+max_allowed_packet      = 64M
+thread_stack            = 192K
+thread_cache_size       = 8
+myisam_recover_options  = BACKUP
+max_connections         = 100
+innodb_buffer_pool_size = 128M

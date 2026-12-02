@@ -1,0 +1,20 @@
+# Copy this file to inventory/hosts.ini and put your own servers in it.
+# Every host of the [cloud1] group is deployed in parallel.
+#
+# Requirements on each server: Ubuntu 22.04 LTS (or similar), an SSH daemon
+# and Python 3. ansible_user must be root or a user with sudo rights.
+#
+# Per-host settings (any variable of inventory/group_vars/all/main.yml can
+# be overridden here or in inventory/host_vars/<host>.yml):
+#   domain_name          public name of the site (default: ansible_host)
+#   letsencrypt_enabled  true to get a trusted certificate (needs a real DNS name)
+#   letsencrypt_email    contact address for Let's Encrypt
+#   duckdns_enabled      true to keep <name>.duckdns.org pointed at the server
+
+[cloud1]
+server1 ansible_host=203.0.113.10 ansible_user=root
+# server2 ansible_host=203.0.113.11 ansible_user=ubuntu domain_name=my-cloud1.duckdns.org duckdns_enabled=true letsencrypt_enabled=true letsencrypt_email=me@example.com
+
+[cloud1:vars]
+ansible_python_interpreter=/usr/bin/python3
+# ansible_ssh_private_key_file=~/.ssh/id_ed25519

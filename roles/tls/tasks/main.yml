@@ -1,0 +1,40 @@
+---
+# A self-signed certificate is always created so that HTTPS works from the very
+# first start. When Let's Encrypt is enabled and possible, the stack role then
+# replaces it with a trusted certificate.
+- name: Create the self-signed certificate directory
+  ansible.builtin.file:
+    path: "{{ tls_selfsigned_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Generate a self-signed certificate for {{ domain_name }}
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - req
+      - -x509
+      - -nodes
+      - -newkey
+      - "rsa:{{ tls_key_size }}"
+      - -days
+      - "{{ tls_days | string }}"
+      - -keyout
+      - privkey.pem
+      - -out
+      - fullchain.pem
+      - -subj
+      - "/CN={{ domain_name }}"
+      - -addext
+      - "subjectAltName={{ 'IP' if domain_is_ip | bool else 'DNS' }}:{{ domain_name }}"
+    chdir: "{{ tls_selfsigned_dir }}"
+    creates: "{{ tls_selfsigned_dir }}/fullchain.pem"
+
+- name: Protect the private key
+  ansible.builtin.file:
+    path: "{{ tls_selfsigned_dir }}/privkey.pem"
+    owner: root
+    group: root
+    mode: "0600"

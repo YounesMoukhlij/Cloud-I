@@ -1,0 +1,42 @@
+---
+# Full, idempotent deployment of Cloud-1 on every server of the inventory.
+#   make deploy        (or: ansible-playbook site.yml --vault-password-file .vault_pass)
+- name: Deploy Cloud-1 (WordPress + phpMyAdmin + MariaDB behind nginx)
+  hosts: cloud1
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Check that the secrets are defined (run `make secrets` otherwise)
+      ansible.builtin.assert:
+        that:
+          - vault_mariadb_root_password is defined
+          - vault_mariadb_password is defined
+          - vault_wp_admin_password is defined
+          - vault_wp_user_password is defined
+          - vault_mariadb_root_password | length >= 12
+          - vault_mariadb_password | length >= 12
+          - vault_wp_admin_password | length >= 12
+          - vault_wp_user_password | length >= 12
+          - "'CHANGE_ME' not in [vault_mariadb_root_password, vault_mariadb_password, vault_wp_admin_password, vault_wp_user_password]"
+        fail_msg: >-
+          Secrets are missing or too weak. Run `make secrets` to generate an
+          encrypted inventory/group_vars/all/vault.yml.
+        quiet: true
+
+    - name: Check that the WordPress admin login does not contain "admin"
+      ansible.builtin.assert:
+        that: "'admin' not in wp_admin_user | lower"
+        fail_msg: wp_admin_user must not contain "admin".
+        quiet: true
+
+  roles:
+    - role: common
+    - role: firewall
+    - role: docker
+    - role: duckdns
+      when: duckdns_enabled | bool
+    - role: tls
+    - role: stack
+    - role: wordpress
+    - role: verify

@@ -1,0 +1,7 @@
+<?php
+// Managed by Ansible (Cloud-1): extra settings for the phpMyAdmin container.
+// Log in with the WordPress database account ({{ mariadb_user }}).
+$cfg['Servers'][1]['AllowRoot'] = {{ 'true' if phpmyadmin_allow_root | bool else 'false' }};
+$cfg['Servers'][1]['AllowNoPassword'] = false;
+$cfg['LoginCookieValidity'] = 1800;
+$cfg['VersionCheck'] = false;

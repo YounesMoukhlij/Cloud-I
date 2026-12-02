@@ -1,0 +1,43 @@
+---
+- name: Check that the server runs a Debian/Ubuntu family OS
+  ansible.builtin.assert:
+    that: ansible_os_family == "Debian"
+    fail_msg: "Cloud-1 supports Ubuntu 22.04 LTS-like systems, found {{ ansible_distribution }}."
+    quiet: true
+
+- name: Look for cloud-init
+  ansible.builtin.stat:
+    path: /usr/bin/cloud-init
+  register: common_cloud_init
+
+# On a brand new instance cloud-init may still be running apt in the background
+- name: Wait for cloud-init to finish the first boot
+  ansible.builtin.command: cloud-init status --wait
+  register: common_cloud_init_status
+  changed_when: false
+  failed_when: common_cloud_init_status.rc not in [0, 2]
+  when: common_cloud_init.stat.exists
+
+- name: Install the base packages
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 600
+
+- name: Enable automatic security updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Make sure cron is running (certificate renewal, DuckDNS)
+  ansible.builtin.service:
+    name: cron
+    state: started
+    enabled: true

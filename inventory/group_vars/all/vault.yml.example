@@ -1,0 +1,10 @@
+---
+# Template of the secrets file. Do NOT fill this file in.
+# `make secrets` generates inventory/group_vars/all/vault.yml with random
+# values and encrypts it with ansible-vault. Edit it with `make vault-edit`.
+vault_mariadb_root_password: "CHANGE_ME"
+vault_mariadb_password: "CHANGE_ME"
+vault_wp_admin_password: "CHANGE_ME"
+vault_wp_user_password: "CHANGE_ME"
+# Only needed when duckdns_enabled is true
+vault_duckdns_token: ""

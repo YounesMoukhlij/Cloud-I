@@ -1,0 +1,46 @@
+---
+# Shows that the site starts again by itself after a reboot and keeps its data:
+# it counts posts, users and uploads, reboots the servers, checks the site,
+# then counts again.
+#   make reboot
+- name: Reboot the servers and check that the site comes back with its data
+  hosts: cloud1
+  become: true
+  gather_facts: false
+
+  vars:
+    reboot_count_cmd: >-
+      docker compose --profile tools run --rm --no-TTY --entrypoint sh wp-setup -c
+      'echo "posts=$(wp post list --post_type=any --post_status=any --format=count)
+      users=$(wp user list --format=count)
+      uploads=$(find /var/www/html/wp-content/uploads -type f 2>/dev/null | wc -l)"'
+
+  tasks:
+    - name: Count the site data before the reboot
+      ansible.builtin.command:
+        cmd: "{{ reboot_count_cmd }}"
+        chdir: "{{ project_dir }}"
+      register: reboot_before
+      changed_when: false
+
+    - name: Reboot
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+        msg: Cloud-1 persistence check
+
+    - name: Check that the site is up again
+      ansible.builtin.include_role:
+        name: verify
+
+    - name: Count the site data after the reboot
+      ansible.builtin.command:
+        cmd: "{{ reboot_count_cmd }}"
+        chdir: "{{ project_dir }}"
+      register: reboot_after
+      changed_when: false
+
+    - name: Compare the data before and after the reboot
+      ansible.builtin.assert:
+        that: reboot_before.stdout_lines[-1] == reboot_after.stdout_lines[-1]
+        success_msg: "Data preserved: {{ reboot_after.stdout_lines[-1] }}"
+        fail_msg: "Data changed: before '{{ reboot_before.stdout_lines[-1] }}', after '{{ reboot_after.stdout_lines[-1] }}'"

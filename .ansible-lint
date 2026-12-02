@@ -1,0 +1,4 @@
+---
+exclude_paths:
+  - Inception_42/
+  - .git/

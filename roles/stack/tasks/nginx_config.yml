@@ -1,0 +1,16 @@
+---
+# Imported twice: before the first start (self-signed certificate) and again
+# after Let's Encrypt delivered a certificate.
+- name: Look for a Let's Encrypt certificate
+  ansible.builtin.stat:
+    path: "{{ data_dir }}/letsencrypt/live/{{ domain_name }}/fullchain.pem"
+  register: stack_le_cert
+
+- name: Render the nginx configuration
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: "{{ project_dir }}/config/nginx/default.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart nginx

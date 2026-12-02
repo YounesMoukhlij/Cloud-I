@@ -1,0 +1,78 @@
+---
+# Smoke tests, run at the end of every deployment and after a reboot.
+- name: Wait for WordPress over HTTPS
+  ansible.builtin.uri:
+    url: https://127.0.0.1/
+    headers:
+      Host: "{{ domain_name }}"
+    validate_certs: false
+    follow_redirects: none
+    status_code: 200
+    return_content: true
+  register: verify_wordpress
+  retries: 30
+  delay: 5
+  until: verify_wordpress.status == 200
+
+- name: Check that the page is served by WordPress
+  ansible.builtin.assert:
+    that: "'wp-content' in verify_wordpress.content"
+    fail_msg: The home page does not look like a WordPress page.
+    quiet: true
+
+- name: Check phpMyAdmin
+  ansible.builtin.uri:
+    url: https://127.0.0.1/phpmyadmin/
+    headers:
+      Host: "{{ domain_name }}"
+    validate_certs: false
+    follow_redirects: none
+    status_code: 200
+  register: verify_phpmyadmin
+  retries: 12
+  delay: 5
+  until: verify_phpmyadmin.status == 200
+
+- name: Check the Redis object cache
+  ansible.builtin.command:
+    argv: [docker, compose, --profile, tools, run, --rm, --no-TTY, --entrypoint, wp, wp-setup, redis, status]
+    chdir: "{{ project_dir }}"
+  register: verify_redis
+  changed_when: false
+  failed_when: verify_redis.rc != 0 or 'Connected' not in verify_redis.stdout
+
+- name: Check that plain HTTP redirects to HTTPS
+  ansible.builtin.uri:
+    url: http://127.0.0.1/
+    headers:
+      Host: "{{ domain_name }}"
+    follow_redirects: none
+    status_code: 301
+  register: verify_http
+
+- name: Check the HTTPS port from the control machine
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host | default(inventory_hostname) }}"
+    port: 443
+    state: started
+    timeout: 10
+  delegate_to: localhost
+  become: false
+
+- name: Check that internal ports are closed from the control machine
+  ansible.builtin.wait_for:
+    host: "{{ ansible_host | default(inventory_hostname) }}"
+    port: "{{ item }}"
+    state: stopped
+    timeout: 5
+  loop: [3306, 9000, 8080]
+  delegate_to: localhost
+  become: false
+
+- name: Summary
+  ansible.builtin.debug:
+    msg:
+      - "WordPress  : https://{{ domain_name }}/"
+      - "Admin      : https://{{ domain_name }}/wp-admin/  (user: {{ wp_admin_user }})"
+      - "phpMyAdmin : https://{{ domain_name }}/phpmyadmin/  (user: {{ mariadb_user }})"
+      - "Passwords  : make vault-view"

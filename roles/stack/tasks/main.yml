@@ -1,0 +1,126 @@
+---
+- name: Create the project directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ project_dir }}", mode: "0755" }
+    - { path: "{{ project_dir }}/config/nginx", mode: "0755" }
+    - { path: "{{ project_dir }}/config/phpmyadmin", mode: "0755" }
+    - { path: "{{ project_dir }}/requirements", mode: "0755" }
+    - { path: "{{ project_dir }}/secrets", mode: "0700" }
+    - { path: "{{ data_dir }}", mode: "0755" }
+    - { path: "{{ data_dir }}/letsencrypt", mode: "0755" }
+    - { path: "{{ data_dir }}/certbot-www", mode: "0755" }
+  loop_control:
+    label: "{{ item.path }}"
+
+# Persistent data (database files, WordPress files and uploads). The containers
+# set owner and permissions themselves, so Ansible only makes sure the
+# directories exist (forcing a mode/owner here would fight the containers).
+- name: Create the persistent data directories  # noqa: risky-file-permissions
+  ansible.builtin.file:
+    path: "{{ data_dir }}/{{ item }}"
+    state: directory
+  loop:
+    - mariadb
+    - wordpress
+
+# The secrets directory is root-only (0700) on the host. The files themselves
+# are world-readable so that the non-root users inside the containers (mysql,
+# www-data) can read them once Docker mounts them under /run/secrets.
+- name: Write the Docker secrets
+  ansible.builtin.copy:
+    dest: "{{ project_dir }}/secrets/{{ item.name }}"
+    content: "{{ item.value }}"
+    owner: root
+    group: root
+    mode: "0444"
+  loop:
+    - { name: db_root_password, value: "{{ mariadb_root_password }}" }
+    - { name: db_password, value: "{{ mariadb_password }}" }
+    - { name: wp_admin_password, value: "{{ wp_admin_password }}" }
+    - { name: wp_user_password, value: "{{ wp_user_password }}" }
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+- name: Install docker-compose.yml
+  ansible.builtin.copy:
+    src: docker-compose.yml
+    dest: "{{ project_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+
+# Dockerfiles and their files for nginx, wordpress, mariadb and redis (the
+# images ported from Inception). They are built on the server.
+- name: Install the image sources
+  ansible.builtin.copy:
+    src: requirements/
+    dest: "{{ project_dir }}/requirements/"
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+  register: stack_build_context
+
+- name: Write the compose settings (.env)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ project_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Install the phpMyAdmin settings
+  ansible.builtin.template:
+    src: config.user.inc.php.j2
+    dest: "{{ project_dir }}/config/phpmyadmin/config.user.inc.php"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart phpmyadmin
+
+- name: Write the nginx configuration
+  ansible.builtin.import_tasks: nginx_config.yml
+
+# Images are built when missing, and rebuilt only when their sources changed,
+# so a deployment with no change does not touch the running containers.
+# Force a rebuild with: make deploy ARGS='-e stack_force_build=true'
+- name: Build the images and start the stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ project_dir }}"
+    state: present
+    build: "{{ 'always' if (stack_build_context is changed or stack_force_build | bool) else 'policy' }}"
+    pull: missing
+    remove_orphans: true
+    wait: true
+    wait_timeout: 900
+  register: stack_compose
+
+- name: Get a trusted certificate from Let's Encrypt
+  ansible.builtin.import_tasks: letsencrypt.yml
+  when: stack_letsencrypt_possible | bool
+
+- name: Apply configuration changes to the running containers
+  ansible.builtin.meta: flush_handlers
+
+- name: Install the boot-time systemd unit
+  ansible.builtin.template:
+    src: cloud1.service.j2
+    dest: /etc/systemd/system/cloud1.service
+    owner: root
+    group: root
+    mode: "0644"
+  register: stack_unit
+
+- name: Enable the stack at boot
+  ansible.builtin.systemd_service:
+    name: cloud1.service
+    enabled: true
+    state: started
+    daemon_reload: "{{ stack_unit is changed }}"

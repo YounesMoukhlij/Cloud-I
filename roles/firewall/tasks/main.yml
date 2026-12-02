@@ -1,0 +1,31 @@
+---
+# Only SSH, HTTP and HTTPS can be reached from outside.
+# The containers publish nothing except nginx on 80/443, so Docker (which writes
+# its own iptables rules) does not open any other port either: MariaDB,
+# php-fpm and phpMyAdmin are only reachable on the internal Docker networks.
+- name: Install UFW
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    lock_timeout: 600
+
+- name: Allow the public ports (SSH first, so we never lock ourselves out)
+  community.general.ufw:
+    rule: allow
+    port: "{{ item | string }}"
+    proto: tcp
+  loop: "{{ firewall_allowed_tcp_ports }}"
+
+- name: Deny every other incoming connection
+  community.general.ufw:
+    direction: incoming
+    default: deny
+
+- name: Allow outgoing connections (package and image downloads, Let's Encrypt)
+  community.general.ufw:
+    direction: outgoing
+    default: allow
+
+- name: Enable the firewall
+  community.general.ufw:
+    state: enabled
