@@ -27,6 +27,10 @@
       ansible.builtin.reboot:
         reboot_timeout: 600
         msg: Cloud-1 persistence check
+        # How a new boot is detected. The default is right for real servers and
+        # VMs; container-based test hosts share the kernel boot_id, so they can
+        # pass e.g. -e reboot_boot_time_command='stat -c %Z /proc/1'
+        boot_time_command: "{{ reboot_boot_time_command | default('cat /proc/sys/kernel/random/boot_id') }}"
 
     - name: Check that the site is up again
       ansible.builtin.include_role:
