@@ -30,7 +30,7 @@ repository root on your machine unless written `(server)`.
 | 11 | 1 process = 1 container | (server) `cd /opt/cloud1 && for s in nginx wordpress mariadb redis phpmyadmin; do echo -n "$s: "; sudo docker compose exec -T $s cat /proc/1/cmdline \| tr '\0' ' '; echo; done` |
 | 12 | Restart after reboot, data preserved | `make reboot`: counts posts/users/uploads, reboots, checks the site, compares the counts. Or reboot from the cloud console and reload the post / image you created in step 5 |
 | 13 | Ansible roles | `ls roles/`, open `site.yml` |
-| 14 | docker-compose.yml | `roles/stack/files/docker-compose.yml` (copied to `/opt/cloud1/` on the server) |
+| 14 | docker-compose.yml | `srcs/docker-compose.yml` (copied to `/opt/cloud1/` on the server) |
 
 ## Questions you should be able to answer
 

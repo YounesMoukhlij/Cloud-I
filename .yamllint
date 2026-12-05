@@ -2,7 +2,7 @@
 extends: default
 
 ignore: |
-  Inception_42/
+  inception/
 
 rules:
   line-length:

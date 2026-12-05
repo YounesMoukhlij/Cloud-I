@@ -8,7 +8,8 @@ Docker container (1 process = 1 container).
 The nginx, WordPress, MariaDB and Redis images are the ones from the Inception
 project, **ported** to the Cloud-1 rules (see
 [From Inception to Cloud-1](#from-inception-to-cloud-1)). They are built on
-each server from [`roles/stack/files/requirements/`](roles/stack/files/requirements).
+each server from [`srcs/requirements/`](srcs/requirements). The original
+Inception project is kept for reference in [`inception/`](inception).
 
 ```
                        Internet
@@ -111,14 +112,14 @@ The site itself is the same: title, admin `youmoukh`, a second user `younes`
 | 1 process = 1 container | nginx, wordpress (php-fpm), mariadb, redis, phpmyadmin; wp-cli and certbot are one-shot jobs |
 | Limited and secure public access | Only nginx publishes ports. MariaDB and Redis are on an `internal` Docker network with no route out, phpMyAdmin refuses the MariaDB root account, and nginx blocks `xmlrpc.php`, dotfiles and PHP in uploads |
 | WordPress components installed by ourselves | Our own images for nginx, php-fpm/WordPress, MariaDB and Redis; `wp-setup` installs the site, the users and the cache plugin |
-| `docker-compose.yml` | [`roles/stack/files/docker-compose.yml`](roles/stack/files/docker-compose.yml) |
+| `docker-compose.yml` | [`srcs/docker-compose.yml`](srcs/docker-compose.yml) |
 | SQL database works with WordPress and phpMyAdmin | Both talk to `mariadb` over the backend network; each deployment checks both pages and the Redis cache |
 | TLS when possible | Self-signed certificate at all times, replaced by Let's Encrypt when a real domain is configured (renewed by cron); HTTP → HTTPS redirect |
 | Redirect to the right site depending on the URL | `/` → WordPress, `/phpmyadmin/` → phpMyAdmin, unknown host / IP / alias → canonical domain, HTTP → HTTPS |
 | Only 22, 80, 443 open | `firewall` role: UFW denies all incoming traffic except 22, 80, 443. The deployment checks from your machine that 443 is open and 3306/9000/8080 are closed |
 | Ansible organised into roles | `common`, `firewall`, `docker`, `duckdns`, `tls`, `stack`, `wordpress`, `verify` |
 | Portable | Nothing depends on the development machine: the inventory and secrets are per user, all host-specific values are variables |
-| Docker images | Built from `requirements/` (Debian 12 based, from Inception); official images for phpMyAdmin and certbot |
+| Docker images | Built from `srcs/requirements/` (Debian 12 based, from Inception); official images for phpMyAdmin and certbot |
 | Idempotent | Only declarative modules, plus commands guarded by `creates:` or by explicit change detection. Images are rebuilt only when their sources change. A second `make deploy` reports `changed=0` |
 | No hard-coded secrets | Secrets are generated randomly into `vault.yml`, encrypted with ansible-vault and git-ignored. On the server they are Docker secrets (`/opt/cloud1/secrets`, root-only), never environment variables or image layers |
 
@@ -160,34 +161,39 @@ existing database (`make purge` then `make deploy` starts from scratch).
 ## Repository layout
 
 ```
+├── Makefile
 ├── site.yml            deployment playbook
 ├── reboot.yml          reboot + persistence check
 ├── destroy.yml         stop / purge
-├── Makefile
 ├── ansible.cfg
 ├── requirements.yml    Ansible collections
+├── srcs/               what runs on the servers (same layout as Inception)
+│   ├── docker-compose.yml
+│   └── requirements/   images ported from Inception
+│       ├── mariadb/    Dockerfile, conf/50-server.cnf, tools/entrypoint.sh
+│       ├── nginx/      Dockerfile, conf/nginx.conf
+│       ├── redis/      Dockerfile, conf/redis.conf
+│       └── wordpress/  Dockerfile, conf/www.conf, conf/cloud1.ini,
+│                       tools/entrypoint.sh, tools/wp-setup.sh
 ├── inventory/
 │   ├── hosts.ini.example
 │   └── group_vars/all/
 │       ├── main.yml            settings
 │       └── vault.yml.example   secret names (the real vault.yml is generated)
+├── roles/
+│   ├── common      base packages, automatic security updates, waits for cloud-init
+│   ├── firewall    UFW: 22/80/443 only
+│   ├── docker      Docker CE + compose plugin, log rotation, enabled at boot
+│   ├── duckdns     (optional) dynamic DNS record + cron
+│   ├── tls         fallback self-signed certificate
+│   ├── stack       copies srcs/ to the server, .env, Docker secrets,
+│   │               nginx/phpMyAdmin configuration, build + start,
+│   │               Let's Encrypt, systemd unit
+│   ├── wordpress   runs the idempotent wp-setup job
+│   └── verify      HTTPS/phpMyAdmin/Redis checks, open/closed ports from outside
 ├── scripts/gen-secrets.sh
-└── roles/
-    ├── common      base packages, automatic security updates, waits for cloud-init
-    ├── firewall    UFW: 22/80/443 only
-    ├── docker      Docker CE + compose plugin, log rotation, enabled at boot
-    ├── duckdns     (optional) dynamic DNS record + cron
-    ├── tls         fallback self-signed certificate
-    ├── stack       docker-compose.yml, image sources, .env, Docker secrets,
-    │   │           nginx/phpMyAdmin configuration, build + start, Let's Encrypt,
-    │   │           systemd unit
-    │   └── files/requirements/   images ported from Inception
-    │       ├── mariadb/    Dockerfile, conf/50-server.cnf, tools/entrypoint.sh
-    │       ├── wordpress/  Dockerfile, conf/www.conf, tools/entrypoint.sh, tools/wp-setup.sh
-    │       ├── nginx/      Dockerfile, conf/nginx.conf
-    │       └── redis/      Dockerfile, conf/redis.conf
-    ├── wordpress   runs the idempotent wp-setup job
-    └── verify      HTTPS/phpMyAdmin/Redis checks, open/closed ports from outside
+└── inception/          the original Inception project, for reference (not deployed;
+                        its password files are replaced by *.txt.example)
 ```
 
 On the server everything is under `/opt/cloud1`:

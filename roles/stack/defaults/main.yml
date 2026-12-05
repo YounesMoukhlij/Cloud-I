@@ -1,6 +1,10 @@
 ---
+# docker-compose.yml and the image sources live in srcs/ at the root of the
+# repository (same layout as Inception).
+stack_src_dir: "{{ playbook_dir }}/srcs"
+
 # nginx, wordpress, mariadb and redis are built on the server from
-# files/requirements (the images ported from Inception). These two services
+# srcs/requirements (the images ported from Inception). These two services
 # use official images.
 stack_images:
   phpmyadmin: phpmyadmin:5.2-apache
